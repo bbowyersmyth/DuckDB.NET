@@ -172,6 +172,51 @@ public class DuckDBBatchTests(DuckDBDatabaseFixture db) : DuckDBTestBase(db)
     }
 
     [Fact]
+    public void SingleResultReturnsOnlyTheFirstResultSet()
+    {
+        using var batch = Connection.CreateBatch();
+        batch.BatchCommands.Add(new DuckDBBatchCommand("SELECT 1"));
+        batch.BatchCommands.Add(new DuckDBBatchCommand("SELECT 2"));
+
+        using var reader = batch.ExecuteReader(CommandBehavior.SingleResult);
+        reader.Read().Should().BeTrue();
+        reader.GetInt32(0).Should().Be(1);
+        reader.NextResult().Should().BeFalse();
+    }
+
+    [Fact]
+    public void SingleRowReturnsOnlyTheFirstRowAndResultSet()
+    {
+        using var batch = Connection.CreateBatch();
+        batch.BatchCommands.Add(new DuckDBBatchCommand("SELECT 1 UNION ALL SELECT 2"));
+        batch.BatchCommands.Add(new DuckDBBatchCommand("SELECT 3"));
+
+        using var reader = batch.ExecuteReader(CommandBehavior.SingleRow);
+        reader.Read().Should().BeTrue();
+        reader.GetInt32(0).Should().Be(1);
+        reader.Read().Should().BeFalse();
+        reader.NextResult().Should().BeFalse();
+    }
+
+    [Fact]
+    public void SchemaOnlyReturnsColumnTypesWithoutRows()
+    {
+        using var batch = Connection.CreateBatch();
+        batch.BatchCommands.Add(new DuckDBBatchCommand("SELECT 1 AS number"));
+        batch.BatchCommands.Add(new DuckDBBatchCommand("SELECT 'text' AS text"));
+
+        using var reader = batch.ExecuteReader(CommandBehavior.SchemaOnly);
+        reader.HasRows.Should().BeFalse();
+        reader.GetFieldType(0).Should().Be(typeof(int));
+        reader.Read().Should().BeFalse();
+        reader.NextResult().Should().BeTrue();
+        reader.HasRows.Should().BeFalse();
+        reader.GetFieldType(0).Should().Be(typeof(string));
+        reader.Read().Should().BeFalse();
+        reader.NextResult().Should().BeFalse();
+    }
+
+    [Fact]
     public void BatchWithSingleCommandReturnsItsResult()
     {
         using var batch = Connection.CreateBatch();
