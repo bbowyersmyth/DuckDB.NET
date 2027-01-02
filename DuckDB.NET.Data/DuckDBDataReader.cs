@@ -22,6 +22,7 @@ public sealed class DuckDBDataReader : DbDataReader
     private ulong rowsReadFromCurrentChunk;
 
     private bool closed;
+    private bool singleRowRead;
     private int recordsAffected = -1;
     private bool hasRows;
     private bool streamingResult;
@@ -421,17 +422,28 @@ public sealed class DuckDBDataReader : DbDataReader
     /// </summary>
     public override int RecordsAffected => recordsAffected;
 
-    public override bool HasRows => hasRows;
+    public override bool HasRows => (behavior & CommandBehavior.SchemaOnly) == 0 && hasRows;
 
     public override bool IsClosed => closed;
 
     public override bool NextResult()
     {
+        if ((behavior & CommandBehavior.SingleResult) != 0 ||
+            ((behavior & CommandBehavior.SingleRow) != 0 && singleRowRead))
+        {
+            return false;
+        }
+
         return InitNextReader();
     }
 
     public override bool Read()
     {
+        if ((behavior & CommandBehavior.SchemaOnly) != 0 || singleRowRead)
+        {
+            return false;
+        }
+
         if (rowsReadFromCurrentChunk == currentChunkRowCount)
         {
             currentChunkIndex++;
@@ -440,6 +452,7 @@ public sealed class DuckDBDataReader : DbDataReader
             if (hasData)
             {
                 rowsReadFromCurrentChunk++;
+                singleRowRead = (behavior & CommandBehavior.SingleRow) != 0;
             }
 
             return hasData;
@@ -447,6 +460,7 @@ public sealed class DuckDBDataReader : DbDataReader
         else
         {
             rowsReadFromCurrentChunk++;
+            singleRowRead = (behavior & CommandBehavior.SingleRow) != 0;
 
             return true;
         }
